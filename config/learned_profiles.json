@@ -1,0 +1,14 @@
+{
+  "custom_ml_trainer": {
+    "governor": "performance",
+    "name": "EMA-Ogrenilen (Yogun)",
+    "source": "EMA-Ogrenildi",
+    "tdp_limit_w": 30.0
+  },
+  "ristretto": {
+    "governor": "powersave",
+    "name": "Oto-Kesif (Ofis/Okuma)",
+    "source": "Desktop-Kesif",
+    "tdp_limit_w": 11.0
+  }
+}

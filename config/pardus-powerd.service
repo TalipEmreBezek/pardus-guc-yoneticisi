@@ -1,21 +1,22 @@
 [Unit]
-Description=Pardus Uygulama Odakli Dinamik Guc ve Termal Yonetim Servisi
+Description=Pardus Uygulama Odakli Dinamik Guc ve Termal Yonetim Servisi (v2.0)
 After=graphical.target
 
 [Service]
 Type=simple
-WorkingDirectory=/opt/pardus-guc-yoneticisi
-ExecStart=/opt/pardus-guc-yoneticisi/pardus-powerd --mode=auto
+WorkingDirectory=/home/talip/pardus-guc-yoneticisi
+ExecStart=/home/talip/pardus-guc-yoneticisi/pardus-powerd --mode=auto
 Restart=on-failure
 RestartSec=3
 
-# Guvenlik ve Kaynak Sinirlandirma (Systemd Hardening)
-CPUQuota=5%
-MemoryMax=32M
-NoNewPrivileges=true
+# Guvenlik ve Kaynak Izolasyonu (Hardening)
+NoNewPrivileges=yes
 ProtectSystem=strict
-ReadWritePaths=/sys/devices/system/cpu /sys/class/powercap /sys/class/power_supply /opt/pardus-guc-yoneticisi/logs
-PrivateTmp=true
+ProtectHome=read-only
+PrivateTmp=yes
+ReadWritePaths=/sys/devices/system/cpu /sys/class/powercap /sys/class/power_supply /home/talip/pardus-guc-yoneticisi/logs /home/talip/pardus-guc-yoneticisi/config
+MemoryMax=32M
+CPUQuota=5%
 
 [Install]
-WantedBy=graphical.target
+WantedBy=multi-user.target

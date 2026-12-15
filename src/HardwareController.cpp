@@ -2,11 +2,22 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <iostream>
 #include <chrono>
 #include <cmath>
 #include <algorithm>
+#include <vector>
 
 namespace fs = std::filesystem;
+
+namespace {
+bool isAllowedGovernor(const std::string& gov) {
+    static const std::vector<std::string> kAllowed = {
+        "powersave", "schedutil", "performance", "ondemand", "conservative"
+    };
+    return std::find(kAllowed.begin(), kAllowed.end(), gov) != kAllowed.end();
+}
+}
 
 HardwareController::HardwareController(const std::string& mode)
     : mockMode_(false),
@@ -14,7 +25,7 @@ HardwareController::HardwareController(const std::string& mode)
       currentGovernor_("schedutil"),
       currentTdpW_(45.0),
       chargeLimitPct_(80),
-      simOnAC_(false), // Testlerde varsayilan olarak Batarya modunda baslar
+      simOnAC_(false),
       simTempC_(44.0),
       prevIdle_(0),
       prevTotal_(0),
@@ -29,14 +40,13 @@ HardwareController::HardwareController(const std::string& mode)
     } else if (mode == "real") {
         mockMode_ = false;
     } else {
-        // auto: gercek cpufreq veya RAPL yoksa otomatik mock_sysfs'e gec
         mockMode_ = !(hasRealCpufreq && hasRealRapl);
     }
 
     if (mockMode_) {
         initMockSysfs();
     }
-    readCpuLoadPct(); // ilk ornekleme
+    readCpuLoadPct();
 }
 
 void HardwareController::initMockSysfs() {
@@ -72,6 +82,10 @@ std::string HardwareController::readFile(const std::string& path) {
 }
 
 bool HardwareController::setGovernor(const std::string& governor) {
+    if (!isAllowedGovernor(governor)) {
+        std::cerr << "[GUVENLIK] Gecersiz governor istegi reddedildi: " << governor << "\n";
+        return false;
+    }
     currentGovernor_ = governor;
     if (mockMode_) {
         return writeFile(mockRoot_ + "/cpu/cpu0/cpufreq/scaling_governor", governor);
@@ -86,6 +100,10 @@ bool HardwareController::setGovernor(const std::string& governor) {
 }
 
 bool HardwareController::setTdpLimit(double watts) {
+    if (!std::isfinite(watts) || watts < 5.0 || watts > 45.0) {
+        std::cerr << "[GUVENLIK] Sinir disi TDP (" << watts << "W) guvenli araliga [5-45W] cekildi.\n";
+        watts = std::clamp(std::isfinite(watts) ? watts : 18.0, 5.0, 45.0);
+    }
     currentTdpW_ = watts;
     long long uw = static_cast<long long>(watts * 1000000.0);
     if (mockMode_) {
@@ -123,7 +141,7 @@ double HardwareController::readCpuLoadPct() {
 
     std::istringstream iss(line);
     std::string cpu;
-    uint64_t user, nice, system, idle, iowait, irq, softirq, steal;
+    uint64_t user = 0, nice = 0, system = 0, idle = 0, iowait = 0, irq = 0, softirq = 0, steal = 0;
     iss >> cpu >> user >> nice >> system >> idle >> iowait >> irq >> softirq >> steal;
 
     uint64_t idleAll = idle + iowait;
@@ -189,12 +207,16 @@ HardwareMetrics HardwareController::readMetrics() {
         m.powerWatt   = readRealPowerW();
         m.tempCelsius = readRealTempC();
     } else {
-        // Dosyadan harici AC degisimi yapildiysa oku (GUI kontrolu icin)
         std::string acStr = readFile(mockRoot_ + "/power_supply/AC0/online");
         if (!acStr.empty()) simOnAC_ = (acStr == "1");
         m.onAC = simOnAC_;
 
-        // i5-11400H (45W TDP) tabanli fiziksel guc ve RC termal modeli
+        std::string chgStr = readFile(mockRoot_ + "/power_supply/BAT0/charge_control_end_threshold");
+        if (!chgStr.empty()) {
+            try { chargeLimitPct_ = std::clamp(std::stoi(chgStr), 50, 100); } catch (...) {}
+            m.chargeLimitPct = chargeLimitPct_;
+        }
+
         double baseW = 6.5;
         double dynMaxW = 36.0;
         if (currentGovernor_ == "powersave") {
@@ -211,7 +233,6 @@ HardwareMetrics HardwareController::readMetrics() {
         double rawPower = baseW + (m.cpuLoadPct / 100.0) * dynMaxW;
         m.powerWatt = std::min(rawPower, currentTdpW_);
 
-        // 1. Derece RC Termal Atalet Modeli: T[k+1] = T[k] + alpha * (T_amb + R_th * P - T[k])
         const double tAmb  = 31.0;
         const double rTh   = 1.35;
         const double alpha = 0.25;
