@@ -8,6 +8,7 @@
 #include <chrono>
 #include <thread>
 #include <csignal>
+#include <cstdio>
 #include <sys/resource.h>
 
 using json = nlohmann::json;
@@ -41,8 +42,9 @@ int main(int argc, char* argv[]) {
     std::string mode       = "auto";
     std::string configPath = "config/profiles.json";
     std::string csvPath    = "logs/telemetry.csv";
+    std::string testClass  = "";
     bool baselineMode      = false;
-    int maxSeconds         = 0; // 0 = sinirsiz
+    int maxSeconds         = 0;
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -55,6 +57,8 @@ int main(int argc, char* argv[]) {
             csvPath = arg.substr(6);
         } else if (arg.rfind("--duration=", 0) == 0) {
             maxSeconds = std::stoi(arg.substr(11));
+        } else if (arg.rfind("--test-class=", 0) == 0) {
+            testClass = arg.substr(13);
         }
     }
 
@@ -67,7 +71,7 @@ int main(int argc, char* argv[]) {
     }
 
     WindowMonitor monitor;
-    if (!monitor.isConnected()) {
+    if (testClass.empty() && !monitor.isConnected()) {
         std::cerr << "[HATA] X11 Display baglantisi kurulamadi! DISPLAY degiskenini kontrol edin.\n";
         return 1;
     }
@@ -88,8 +92,10 @@ int main(int argc, char* argv[]) {
 
     std::string lastClass;
     std::string lastGovernor;
-    double lastTdp = -1.0;
-    double prevProcSec = 0.0;
+    double lastTdp      = -1.0;
+    double lastTempC    = 44.0;
+    bool   lastOnAC     = false;
+    double prevProcSec  = 0.0;
 
     auto startTime = std::chrono::steady_clock::now();
     auto lastTick  = startTime;
@@ -98,15 +104,18 @@ int main(int argc, char* argv[]) {
     while (g_running) {
         auto loopStart = std::chrono::steady_clock::now();
 
-        ActiveWindowInfo win = monitor.getActiveWindow();
-        HardwareMetrics  m   = hw.readMetrics();
+        ActiveWindowInfo win;
+        if (!testClass.empty()) {
+            win = {testClass, "Otomatik Test Senaryosu"};
+        } else {
+            win = monitor.getActiveWindow();
+        }
 
         PowerProfile target;
         if (baselineMode) {
-            // Standart Pardus varsayilani: dinamik TDP kisitlamasi yok (45W tavan), schedutil
             target = {"Standart Pardus (Baseline)", "schedutil", 45.0};
         } else {
-            target = engine.evaluate(win.wmClass, m.onAC, m.tempCelsius);
+            target = engine.evaluate(win.wmClass, lastOnAC, lastTempC);
         }
 
         bool changed = (target.governor != lastGovernor || target.tdpLimitW != lastTdp);
@@ -121,18 +130,18 @@ int main(int argc, char* argv[]) {
             lastTdp      = target.tdpLimitW;
         }
 
-        // Guncel metrikleri yeniden oku (yeni TDP/governor etkisiyle)
-        m = hw.readMetrics();
+        HardwareMetrics m = hw.readMetrics();
+        lastTempC = m.tempCelsius;
+        lastOnAC  = m.onAC;
 
         double wallElapsed = std::chrono::duration<double>(loopStart - lastTick).count();
         lastTick = loopStart;
-        double daemonCpu = getDaemonCpuPct(wallElapsed > 0 ? wallElapsed : 0.5, prevProcSec);
+        double daemonCpu = getDaemonCpuPct(wallElapsed > 0.05 ? wallElapsed : 0.5, prevProcSec);
         double totalElapsed = std::chrono::duration<double>(loopStart - startTime).count();
 
         std::string ts = getTimestamp();
         std::string pwrSrc = m.onAC ? "AC" : "BAT";
 
-        // CSV satirini yaz
         csv << ts << "," << std::fixed << std::setprecision(1) << totalElapsed << ","
             << (baselineMode ? "baseline" : "context_aware") << ","
             << win.wmClass << "," << pwrSrc << "," << target.name << ","
@@ -143,7 +152,6 @@ int main(int argc, char* argv[]) {
             << std::setprecision(3) << daemonCpu << "\n";
         csv.flush();
 
-        // GUI arayuzu icin canli status.json guncelle
         json status = {
             {"timestamp", ts},
             {"mode", baselineMode ? "Baseline (Standart)" : "Context-Aware (Akilli)"},
@@ -161,15 +169,19 @@ int main(int argc, char* argv[]) {
             {"response_ms", responseMs},
             {"daemon_cpu_pct", daemonCpu}
         };
-        std::ofstream stOut("logs/status.json", std::ios::trunc);
-        stOut << status.dump(2);
+        // Atomik yazma: GUI hicbir zaman yarim dosya okumaz
+        {
+            std::ofstream stOut("logs/status.json.tmp", std::ios::trunc);
+            stOut << status.dump(2);
+        }
+        std::rename("logs/status.json.tmp", "logs/status.json");
 
         if (changed || win.wmClass != lastClass) {
-            std::cout << "[" << ts << "] Pencere: " << std::setw(16) << std::left << win.wmClass
-                      << " | Profil: " << std::setw(24) << target.name
+            std::cout << "[" << ts << "] Pencere: " << std::setw(15) << std::left << win.wmClass
+                      << " | Profil: " << std::setw(23) << target.name
                       << " | Gov: " << std::setw(11) << m.currentGovernor
-                      << " | TDP: " << std::setw(4) << std::setprecision(0) << m.currentTdpW << "W"
-                      << " | Guc: " << std::setw(5) << std::setprecision(1) << m.powerWatt << "W"
+                      << " | TDP: " << std::setw(3) << std::setprecision(0) << m.currentTdpW << "W"
+                      << " | Guc: " << std::setw(4) << std::setprecision(1) << m.powerWatt << "W"
                       << " | Isi: " << std::setprecision(1) << m.tempCelsius << "C"
                       << " | Tepki: " << std::setprecision(2) << responseMs << "ms\n";
             lastClass = win.wmClass;
