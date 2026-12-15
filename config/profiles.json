@@ -1,0 +1,85 @@
+{
+  "poll_interval_ms": 500,
+  "thermal_throttle_c": 85.0,
+  "battery_charge_limit_pct": 80,
+  "default_battery_profile": {
+    "name": "Dengeli (Varsayilan)",
+    "governor": "schedutil",
+    "tdp_limit_w": 18.0
+  },
+  "default_ac_profile": {
+    "name": "Performans (Adaptör)",
+    "governor": "performance",
+    "tdp_limit_w": 45.0
+  },
+  "rules": [cd ~/pardus-guc-yoneticisi
+
+cat << 'EOF' > config/profiles.json
+{
+  "poll_interval_ms": 500,
+  "thermal_throttle_c": 85.0,
+  "battery_charge_limit_pct": 80,
+  "default_battery_profile": {
+    "name": "Dengeli (Varsayilan)",
+    "governor": "schedutil",
+    "tdp_limit_w": 18.0
+  },
+  "default_ac_profile": {
+    "name": "Performans (Adaptör)",
+    "governor": "performance",
+    "tdp_limit_w": 45.0
+  },
+  "rules": [
+    {
+      "match_class": "evince",
+      "name": "Okuma / Belge Modu",
+    {
+      "match_class": "evince",
+      "name": "Okuma / Belge Modu",
+      "governor": "powersave",
+      "tdp_limit_w": 10.0
+    },
+    {
+      "match_class": "atril",
+      "name": "Okuma / Belge Modu",
+      "governor": "powersave",
+      "tdp_limit_w": 10.0
+    },
+    {
+      "match_class": "mousepad",
+      "name": "Metin Düzenleme",
+      "governor": "powersave",
+      "tdp_limit_w": 11.0
+    },
+    {
+      "match_class": "libreoffice",
+      "name": "Ofis Verimlilik Modu",
+      "governor": "powersave",
+      "tdp_limit_w": 12.0
+    },
+    {
+      "match_class": "firefox",
+      "name": "Web Tarayıcı (Dengeli)",
+      "governor": "schedutil",
+      "tdp_limit_w": 16.0
+    },
+    {
+      "match_class": "chromium",
+      "name": "Web Tarayıcı (Dengeli)",
+      "governor": "schedutil",
+      "tdp_limit_w": 16.0
+    },
+    {
+      "match_class": "xfce4-terminal",
+      "name": "Geliştirme / Terminal",
+      "governor": "performance",
+      "tdp_limit_w": 28.0
+    },
+    {
+      "match_class": "code",
+      "name": "IDE / Derleme Modu",
+      "governor": "performance",
+      "tdp_limit_w": 32.0
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+*.o
+pardus-powerd
+logs/*.csv
+logs/*.json
+mock_sysfs/
