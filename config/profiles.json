@@ -8,31 +8,11 @@
     "tdp_limit_w": 18.0
   },
   "default_ac_profile": {
-    "name": "Performans (Adaptör)",
-    "governor": "performance",
-    "tdp_limit_w": 45.0
-  },
-  "rules": [cd ~/pardus-guc-yoneticisi
-
-cat << 'EOF' > config/profiles.json
-{
-  "poll_interval_ms": 500,
-  "thermal_throttle_c": 85.0,
-  "battery_charge_limit_pct": 80,
-  "default_battery_profile": {
-    "name": "Dengeli (Varsayilan)",
-    "governor": "schedutil",
-    "tdp_limit_w": 18.0
-  },
-  "default_ac_profile": {
-    "name": "Performans (Adaptör)",
+    "name": "Performans (Adaptor)",
     "governor": "performance",
     "tdp_limit_w": 45.0
   },
   "rules": [
-    {
-      "match_class": "evince",
-      "name": "Okuma / Belge Modu",
     {
       "match_class": "evince",
       "name": "Okuma / Belge Modu",
@@ -47,7 +27,7 @@ cat << 'EOF' > config/profiles.json
     },
     {
       "match_class": "mousepad",
-      "name": "Metin Düzenleme",
+      "name": "Metin Duzenleme",
       "governor": "powersave",
       "tdp_limit_w": 11.0
     },
@@ -59,19 +39,19 @@ cat << 'EOF' > config/profiles.json
     },
     {
       "match_class": "firefox",
-      "name": "Web Tarayıcı (Dengeli)",
+      "name": "Web Tarayici (Dengeli)",
       "governor": "schedutil",
       "tdp_limit_w": 16.0
     },
     {
       "match_class": "chromium",
-      "name": "Web Tarayıcı (Dengeli)",
+      "name": "Web Tarayici (Dengeli)",
       "governor": "schedutil",
       "tdp_limit_w": 16.0
     },
     {
       "match_class": "xfce4-terminal",
-      "name": "Geliştirme / Terminal",
+      "name": "Gelistirme / Terminal",
       "governor": "performance",
       "tdp_limit_w": 28.0
     },

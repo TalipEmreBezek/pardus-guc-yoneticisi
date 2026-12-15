@@ -94,6 +94,7 @@ int main(int argc, char* argv[]) {
     auto startTime = std::chrono::steady_clock::now();
     auto lastTick  = startTime;
 
+    std::cout << std::fixed;
     while (g_running) {
         auto loopStart = std::chrono::steady_clock::now();
 
