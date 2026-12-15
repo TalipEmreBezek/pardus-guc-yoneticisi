@@ -13,33 +13,34 @@ DURATION=20
 run_case() {
     local SCENARIO=$1
     local CLASS_NAME=$2
-    local WORKERS=$3
-    local LOAD_PCT=$4
+    local LOAD_PCT=$3
 
     echo "=========================================================="
-    echo ">>> SENARYO $SCENARIO | Uygulama: $CLASS_NAME | CPU Yuku: %$LOAD_PCT ($WORKERS cekirdek)"
+    echo ">>> SENARYO $SCENARIO | Uygulama: $CLASS_NAME | Hedef CPU Yuku: %$LOAD_PCT"
     echo "=========================================================="
 
     echo "[1/2] Standart Pardus (Baseline) olculuyor (${DURATION}s)..."
-    stress-ng --cpu "$WORKERS" --cpu-load "$LOAD_PCT" --timeout "$((DURATION + 2))s" --quiet &
-    STRESS_PID=$!
+    python3 tests/cpu_load.py "$LOAD_PCT" "$((DURATION + 2))" &
+    LOAD_PID=$!
+    sleep 1
     ./pardus-powerd --baseline --test-class="$CLASS_NAME" --duration="$DURATION" --csv="logs/bench/${SCENARIO}_baseline.csv" > /dev/null
-    wait "$STRESS_PID" 2>/dev/null || true
+    wait "$LOAD_PID" 2>/dev/null || true
 
     sleep 2
 
     echo "[2/2] Onerilen Sistem (Context-Aware) olculuyor (${DURATION}s)..."
-    stress-ng --cpu "$WORKERS" --cpu-load "$LOAD_PCT" --timeout "$((DURATION + 2))s" --quiet &
-    STRESS_PID=$!
+    python3 tests/cpu_load.py "$LOAD_PCT" "$((DURATION + 2))" &
+    LOAD_PID=$!
+    sleep 1
     ./pardus-powerd --test-class="$CLASS_NAME" --duration="$DURATION" --csv="logs/bench/${SCENARIO}_smart.csv" > /dev/null
-    wait "$STRESS_PID" 2>/dev/null || true
+    wait "$LOAD_PID" 2>/dev/null || true
 
     sleep 2
 }
 
-run_case "A_okuma"   "evince"  2 45
-run_case "B_web"     "firefox" 2 60
-run_case "C_derleme" "code"    3 85
+run_case "A_okuma"   "evince"  45
+run_case "B_web"     "firefox" 65
+run_case "C_derleme" "code"    85
 
 echo "=========================================================="
 echo ">>> TUM DENEYLER TAMAMLANDI! Grafikler ve ozet tablo uretiliyor..."
