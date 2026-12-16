@@ -45,7 +45,7 @@ class PowerDashboard:
                                     fg="#4ade80", bg="#1e293b")
         self.lbl_profile.pack(side="right")
 
-        self.lbl_hal = tk.Label(ctx, text="Donanım Katmanı: - | Kaynak: -", font=("DejaVu Sans", 8.5),
+        self.lbl_hal = tk.Label(ctx, text="Donanım Katmanı: - | Kaynak: -", font=("DejaVu Sans", 9),
                                 fg="#94a3b8", bg="#1e293b")
         self.lbl_hal.pack(anchor="w", pady=(4, 0))
 
@@ -68,9 +68,9 @@ class PowerDashboard:
         ghead.pack(fill="x", pady=(0, 6))
         tk.Label(ghead, text="CANLI TELEMETRİ (Son 20 Saniye)", font=("DejaVu Sans", 9, "bold"),
                  fg="#cbd5e1", bg="#1e293b").pack(side="left")
-        tk.Label(ghead, text="━ Güç (Watt)   ", font=("DejaVu Sans", 8.5, "bold"),
+        tk.Label(ghead, text="━ Güç (Watt)   ", font=("DejaVu Sans", 9, "bold"),
                  fg="#38bdf8", bg="#1e293b").pack(side="right")
-        tk.Label(ghead, text="━ Sıcaklık (°C)", font=("DejaVu Sans", 8.5, "bold"),
+        tk.Label(ghead, text="━ Sıcaklık (°C)", font=("DejaVu Sans", 9, "bold"),
                  fg="#fb923c", bg="#1e293b").pack(side="right")
 
         self.canvas = tk.Canvas(gframe, bg="#0b1220", height=165, highlightthickness=0)
@@ -85,23 +85,23 @@ class PowerDashboard:
 
         self.btn_bat = tk.Button(ctrl, text="Batarya (BAT)", command=lambda: self.set_ac(False),
                                  bg="#0284c7", fg="white", relief="flat", padx=8, pady=4,
-                                 font=("DejaVu Sans", 8.5, "bold"))
+                                 font=("DejaVu Sans", 9, "bold"))
         self.btn_bat.pack(side="left", padx=3)
 
         self.btn_ac = tk.Button(ctrl, text="Adaptör (AC)", command=lambda: self.set_ac(True),
                                 bg="#334155", fg="#cbd5e1", relief="flat", padx=8, pady=4,
-                                font=("DejaVu Sans", 8.5, "bold"))
+                                font=("DejaVu Sans", 9, "bold"))
         self.btn_ac.pack(side="left", padx=3)
 
         tk.Button(ctrl, text="+ Kural Ekle (Hot-Reload)", command=self.open_add_rule_dialog,
                   bg="#7c3aed", fg="white", relief="flat", padx=10, pady=4,
-                  font=("DejaVu Sans", 8.5, "bold")).pack(side="left", padx=(14, 4))
+                  font=("DejaVu Sans", 9, "bold")).pack(side="left", padx=(14, 4))
 
         self.charge_var = tk.BooleanVar(value=True)
         tk.Checkbutton(ctrl, text="Pili Koru (%80)", variable=self.charge_var,
                        command=self.toggle_charge_limit, bg="#1e293b", fg="#4ade80",
                        selectcolor="#0f172a", activebackground="#1e293b",
-                       font=("DejaVu Sans", 8.5, "bold")).pack(side="right")
+                       font=("DejaVu Sans", 9, "bold")).pack(side="right")
 
         self.update_loop()
 
@@ -138,13 +138,13 @@ class PowerDashboard:
             ("Profil Adı:", "Özel Kullanıcı Profili"),
             ("TDP Limiti (5 - 45 Watt):", "15.0"),
         ]:
-            tk.Label(win, text=lbl, bg="#1e293b", fg="#e2e8f0", font=("DejaVu Sans", 8.5, "bold")).pack(anchor="w", padx=14, pady=(8, 2))
+            tk.Label(win, text=lbl, bg="#1e293b", fg="#e2e8f0", font=("DejaVu Sans", 9, "bold")).pack(anchor="w", padx=14, pady=(8, 2))
             e = tk.Entry(win, bg="#0f172a", fg="white", insertbackground="white")
             e.insert(0, default)
             e.pack(fill="x", padx=14)
             fields[lbl] = e
 
-        tk.Label(win, text="CPU Governor:", bg="#1e293b", fg="#e2e8f0", font=("DejaVu Sans", 8.5, "bold")).pack(anchor="w", padx=14, pady=(8, 2))
+        tk.Label(win, text="CPU Governor:", bg="#1e293b", fg="#e2e8f0", font=("DejaVu Sans", 9, "bold")).pack(anchor="w", padx=14, pady=(8, 2))
         gov_var = tk.StringVar(value="schedutil")
         ttk.Combobox(win, textvariable=gov_var, values=["powersave", "schedutil", "performance"], state="readonly").pack(fill="x", padx=14)
 
