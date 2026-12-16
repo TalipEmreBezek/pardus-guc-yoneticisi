@@ -10,5 +10,11 @@
     "name": "Oto-Kesif (Ofis/Okuma)",
     "source": "Desktop-Kesif",
     "tdp_limit_w": 11.0
+  },
+  "thunar": {
+    "governor": "powersave",
+    "name": "EMA-Ogrenilen (Hafif)",
+    "source": "EMA-Ogrenildi",
+    "tdp_limit_w": 11.0
   }
 }
