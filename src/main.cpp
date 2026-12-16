@@ -46,6 +46,7 @@ int main(int argc, char* argv[]) {
     std::string csvPath           = "logs/telemetry.csv";
     std::string testClassOverride = "";
     bool baselineMode             = false;
+    bool forceBattery             = false;
     int maxSeconds                = 0;
 
     for (int i = 1; i < argc; ++i) {
@@ -53,6 +54,8 @@ int main(int argc, char* argv[]) {
         if (arg == "--baseline") {
             baselineMode = true;
             csvPath = "logs/baseline.csv";
+        } else if (arg == "--force-battery") {
+            forceBattery = true;
         } else if (arg.rfind("--mode=", 0) == 0) {
             mode = arg.substr(7);
         } else if (arg.rfind("--config=", 0) == 0) {
@@ -88,19 +91,19 @@ int main(int argc, char* argv[]) {
 
     std::ofstream csv(csvPath, std::ios::trunc);
     csv << "timestamp,elapsed_s,mode,active_class,power_source,profile,profile_source,"
-           "governor,tdp_limit_w,cpu_load_pct,power_watt,temp_c,response_ms,daemon_cpu_pct\n";
+           "governor,epp,tdp_limit_w,cpu_load_pct,power_watt,temp_c,response_ms,daemon_cpu_pct\n";
 
-    std::cout << "====================================================================\n";
-    std::cout << " PARDUS UYGULAMA ODAKLI GUC VE TERMAL YONETICISI (pardus-powerd v2.0)\n";
-    std::cout << " Mod          : " << (baselineMode ? "BASELINE (Standart Pardus)" : "CONTEXT-AWARE + ADAPTIF (v2.0)") << "\n";
-    std::cout << " Donanim HAL  : " << (hw.isMockMode() ? "Sanal Laboratuvar (MockSysfs - i5-11400H)" : "Gercek Kernel sysfs/RAPL") << "\n";
+    std::cout << "=======================================================================\n";
+    std::cout << " PARDUS UYGULAMA ODAKLI GUC VE TERMAL YONETICISI (pardus-powerd v3.0)\n";
+    std::cout << " Mod          : " << (baselineMode ? "BASELINE (Standart Pardus)" : "CONTEXT-AWARE + ADAPTIF (v3.0)") << "\n";
+    std::cout << " Donanim HAL  : " << hw.getHardwareSummary() << "\n";
     std::cout << " Kesif Onbel. : " << engine.getDesktopCacheSize() << " .desktop kaydi | "
               << engine.getLearnedCount() << " ogrenilmis profil\n";
     std::cout << " Log Dosyasi  : " << csvPath << "\n";
-    std::cout << "====================================================================\n";
+    std::cout << "=======================================================================\n";
 
     std::string lastClass;
-    std::string lastGovernor;
+    std::string lastTargetGov;
     double lastTdp = -1.0;
     double prevProcSec = 0.0;
 
@@ -111,7 +114,6 @@ int main(int argc, char* argv[]) {
     while (g_running) {
         auto loopStart = std::chrono::steady_clock::now();
 
-        // Hot-Reload: profiles.json guncellendiyse aninda yukle
         engine.reloadIfModified(configPath);
 
         ActiveWindowInfo win = testClassOverride.empty()
@@ -119,15 +121,16 @@ int main(int argc, char* argv[]) {
                                    : ActiveWindowInfo{testClassOverride, "Otomatik Test Senaryosu"};
 
         HardwareMetrics m = hw.readMetrics();
+        bool effectiveAC = forceBattery ? false : m.onAC;
 
         PowerProfile target;
         if (baselineMode) {
             target = {"Standart Pardus (Baseline)", "schedutil", 45.0, "Baseline"};
         } else {
-            target = engine.evaluate(win.wmClass, m.onAC, m.tempCelsius, m.cpuLoadPct);
+            target = engine.evaluate(win.wmClass, effectiveAC, m.tempCelsius, m.cpuLoadPct);
         }
 
-        bool changed = (target.governor != lastGovernor || target.tdpLimitW != lastTdp);
+        bool changed = (target.governor != lastTargetGov || target.tdpLimitW != lastTdp);
         double responseMs = 0.0;
 
         if (changed) {
@@ -135,10 +138,13 @@ int main(int argc, char* argv[]) {
             hw.setTdpLimit(target.tdpLimitW);
             auto applyEnd = std::chrono::steady_clock::now();
             responseMs = std::chrono::duration<double, std::milli>(applyEnd - loopStart).count();
-            lastGovernor = target.governor;
-            lastTdp      = target.tdpLimitW;
-            m.currentGovernor = target.governor;
-            m.currentTdpW     = target.tdpLimitW;
+            lastTargetGov = target.governor;
+            lastTdp       = target.tdpLimitW;
+            // Uygulanan gercek governor/epp degerlerini guncelle
+            HardwareMetrics mAfter = hw.readMetrics();
+            m.currentGovernor = mAfter.currentGovernor;
+            m.currentEpp      = mAfter.currentEpp;
+            m.currentTdpW     = mAfter.currentTdpW;
         }
 
         double wallElapsed = std::chrono::duration<double>(loopStart - lastTick).count();
@@ -147,29 +153,35 @@ int main(int argc, char* argv[]) {
         double totalElapsed = std::chrono::duration<double>(loopStart - startTime).count();
 
         std::string ts = getTimestamp();
-        std::string pwrSrc = m.onAC ? "AC" : "BAT";
+        std::string pwrSrc = effectiveAC ? "AC" : "BAT";
 
         csv << ts << "," << std::fixed << std::setprecision(1) << totalElapsed << ","
             << (baselineMode ? "baseline" : "context_aware") << ","
             << win.wmClass << "," << pwrSrc << "," << target.name << "," << target.source << ","
-            << m.currentGovernor << "," << m.currentTdpW << ","
+            << m.currentGovernor << "," << m.currentEpp << "," << m.currentTdpW << ","
             << m.cpuLoadPct << "," << std::setprecision(2) << m.powerWatt << ","
             << std::setprecision(1) << m.tempCelsius << ","
             << std::setprecision(3) << responseMs << ","
             << std::setprecision(3) << daemonCpu << "\n";
         csv.flush();
 
-        // Atomik status.json yazimi (race-condition engelleme)
         json status = {
             {"timestamp", ts},
-            {"mode", baselineMode ? "Baseline (Standart)" : "Context-Aware v2.0 (Adaptif)"},
-            {"hal_mode", hw.isMockMode() ? "Sanal Lab (MockSysfs)" : "Gercek Kernel sysfs"},
+            {"mode", baselineMode ? "Baseline (Standart)" : "Context-Aware v3.0 (Evrensel HAL)"},
+            {"hal_mode", hw.getHardwareSummary()},
+            {"is_mock", hw.isMockMode()},
+            {"cpu_vendor", m.cpuVendor},
+            {"cpu_driver", m.cpuDriver},
+            {"thermal_sensor", m.thermalSensor},
+            {"power_method", m.powerMethod},
+            {"control_method", m.controlMethod},
             {"active_class", win.wmClass},
             {"active_title", win.title},
             {"power_source", pwrSrc},
             {"profile", target.name},
             {"profile_source", target.source},
             {"governor", m.currentGovernor},
+            {"epp", m.currentEpp},
             {"tdp_limit_w", m.currentTdpW},
             {"cpu_load_pct", m.cpuLoadPct},
             {"power_watt", m.powerWatt},
@@ -189,7 +201,7 @@ int main(int argc, char* argv[]) {
             std::cout << "[" << ts << "] Pencere: " << std::setw(15) << std::left << win.wmClass
                       << " | Profil: " << std::setw(22) << target.name
                       << " [" << std::setw(13) << target.source << "]"
-                      << " | Gov: " << std::setw(11) << m.currentGovernor
+                      << " | Gov/EPP: " << m.currentGovernor << "/" << m.currentEpp
                       << " | TDP: " << std::setw(2) << std::setprecision(0) << m.currentTdpW << "W"
                       << " | Guc: " << std::setw(4) << std::setprecision(1) << m.powerWatt << "W"
                       << " | Isi: " << std::setprecision(1) << m.tempCelsius << "C\n";
@@ -203,6 +215,6 @@ int main(int argc, char* argv[]) {
         std::this_thread::sleep_for(std::chrono::milliseconds(engine.getPollIntervalMs()));
     }
 
-    std::cout << "\n[BILGI] pardus-powerd v2.0 guvenli sekilde sonlandirildi.\n";
+    std::cout << "\n[BILGI] pardus-powerd v3.0 guvenli sekilde sonlandirildi.\n";
     return 0;
 }

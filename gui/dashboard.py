@@ -8,25 +8,26 @@ from collections import deque
 
 BASE_DIR    = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STATUS_FILE = os.path.join(BASE_DIR, "logs", "status.json")
+CHG_REQ     = os.path.join(BASE_DIR, "logs", "charge_limit_req")
 CONFIG_FILE = os.path.join(BASE_DIR, "config", "profiles.json")
 AC_MOCK     = os.path.join(BASE_DIR, "mock_sysfs", "power_supply", "AC0", "online")
-CHG_MOCK    = os.path.join(BASE_DIR, "mock_sysfs", "power_supply", "BAT0", "charge_control_end_threshold")
 
 class PowerDashboard:
     def __init__(self, root):
         self.root = root
-        self.root.title("Pardus Akıllı Güç ve Termal Yönetim Paneli (BSM 401 - v2.0)")
-        self.root.geometry("820x560")
+        self.root.title("Pardus Akıllı Güç ve Termal Yönetim Paneli (BSM 401 - v3.0)")
+        self.root.geometry("860x580")
         self.root.configure(bg="#0f172a")
 
         self.watt_history = deque([0.0]*40, maxlen=40)
         self.temp_history = deque([40.0]*40, maxlen=40)
         self.last_non_tk_class = "firefox"
+        self.is_mock = True
 
         # Üst Başlık
         header = tk.Frame(root, bg="#1e293b", pady=10, padx=16)
         header.pack(fill="x")
-        tk.Label(header, text="PARDUS AKILLI GÜÇ & TERMAL YÖNETİCİSİ v2.0",
+        tk.Label(header, text="PARDUS AKILLI GÜÇ & TERMAL YÖNETİCİSİ v3.0 (Evrensel HAL)",
                  font=("DejaVu Sans", 11, "bold"), fg="#f8fafc", bg="#1e293b").pack(side="left")
         self.lbl_status = tk.Label(header, text="● BAĞLANIYOR...",
                                    font=("DejaVu Sans", 9, "bold"), fg="#fbbf24", bg="#1e293b")
@@ -45,7 +46,7 @@ class PowerDashboard:
                                     fg="#4ade80", bg="#1e293b")
         self.lbl_profile.pack(side="right")
 
-        self.lbl_hal = tk.Label(ctx, text="Donanım Katmanı: - | Kaynak: -", font=("DejaVu Sans", 9),
+        self.lbl_hal = tk.Label(ctx, text="Donanım Katmanı: -", font=("DejaVu Sans", 9),
                                 fg="#94a3b8", bg="#1e293b")
         self.lbl_hal.pack(anchor="w", pady=(4, 0))
 
@@ -56,8 +57,8 @@ class PowerDashboard:
             cards.columnconfigure(i, weight=1)
 
         self.v_watt = self._make_card(cards, 0, "ANLIK GÜÇ", "0.0 W", "#38bdf8", "TDP Limiti: -")
-        self.v_temp = self._make_card(cards, 1, "CPU SICAKLIĞI", "0.0 °C", "#fb923c", "Termal Eşik: 85.0 °C")
-        self.v_gov  = self._make_card(cards, 2, "CPU GOVERNOR", "-", "#c084fc", "CPU Yükü: %0.0")
+        self.v_temp = self._make_card(cards, 1, "CPU SICAKLIĞI", "0.0 °C", "#fb923c", "Sensör: -")
+        self.v_gov  = self._make_card(cards, 2, "GOVERNOR / EPP", "-", "#c084fc", "CPU Yükü: %0.0")
         self.v_oh   = self._make_card(cards, 3, "SERVİS EK YÜKÜ", "%0.00", "#34d399", "Tepki: 0.00 ms")
 
         # Canlı Grafik Tuvali
@@ -109,27 +110,29 @@ class PowerDashboard:
         f = tk.Frame(parent, bg="#1e293b", padx=12, pady=10, highlightbackground="#334155", highlightthickness=1)
         f.grid(row=0, column=col, sticky="nsew", padx=4)
         tk.Label(f, text=title, font=("DejaVu Sans", 8, "bold"), fg="#94a3b8", bg="#1e293b").pack(anchor="w")
-        l_val = tk.Label(f, text=val, font=("DejaVu Sans", 14, "bold"), fg=color, bg="#1e293b")
+        l_val = tk.Label(f, text=val, font=("DejaVu Sans", 13, "bold"), fg=color, bg="#1e293b")
         l_val.pack(anchor="w", pady=(4, 2))
         l_sub = tk.Label(f, text=sub, font=("DejaVu Sans", 8), fg="#cbd5e1", bg="#1e293b")
         l_sub.pack(anchor="w")
         return (l_val, l_sub)
 
     def set_ac(self, on_ac):
-        if os.path.exists(AC_MOCK):
+        if self.is_mock and os.path.exists(AC_MOCK):
             with open(AC_MOCK, "w") as f:
                 f.write("1" if on_ac else "0")
+        elif not self.is_mock:
+            messagebox.showinfo("Gerçek Donanım Modu",
+                                "Gerçek donanımda AC/BAT durumu fiziksel adaptör fişinden (ACAD) otomatik okunur.")
 
     def toggle_charge_limit(self):
         pct = "80" if self.charge_var.get() else "100"
-        if os.path.exists(CHG_MOCK):
-            with open(CHG_MOCK, "w") as f:
-                f.write(pct)
+        with open(CHG_REQ, "w") as f:
+            f.write(pct)
 
     def open_add_rule_dialog(self):
         win = tk.Toplevel(self.root)
         win.title("Yeni Uygulama Kuralı Ekle (Hot-Reload)")
-        win.geometry("360x260")
+        win.geometry("370x270")
         win.configure(bg="#1e293b")
 
         fields = {}
@@ -189,7 +192,7 @@ class PowerDashboard:
         w_pts, t_pts = [], []
         for i, (pw, tc) in enumerate(zip(self.watt_history, self.temp_history)):
             x = i * step
-            yw = h - 10 - (min(pw, 50.0) / 50.0) * (h - 20)
+            yw = h - 10 - (min(pw, 55.0) / 55.0) * (h - 20)
             yt = h - 10 - (min(max(tc - 30.0, 0.0), 70.0) / 70.0) * (h - 20)
             w_pts.extend([x, yw])
             t_pts.extend([x, yt])
@@ -205,6 +208,7 @@ class PowerDashboard:
                     with open(STATUS_FILE, "r") as f:
                         d = json.load(f)
                     alive = True
+                    self.is_mock = bool(d.get("is_mock", True))
                     cls = d.get("active_class", "-")
                     if cls not in ("tk", "desktop", "-"):
                         self.last_non_tk_class = cls
@@ -213,7 +217,7 @@ class PowerDashboard:
                     src = d.get("profile_source", "Statik")
                     self.lbl_profile.config(text=f"{d.get('profile', '-')}  [{src}]")
                     self.lbl_hal.config(
-                        text=f"Donanım: {d.get('hal_mode', '-')}  |  Öğrenilen Profil: {d.get('learned_count', 0)}  |  Mod: {d.get('mode', '-')}"
+                        text=f"HAL: {d.get('hal_mode', '-')}  |  Öğrenilen: {d.get('learned_count', 0)}"
                     )
 
                     if d.get("power_source") == "AC":
@@ -229,9 +233,12 @@ class PowerDashboard:
                     self.temp_history.append(tc)
 
                     self.v_watt[0].config(text=f"{pw:.1f} W")
-                    self.v_watt[1].config(text=f"TDP Limiti: {d.get('tdp_limit_w', 0):.0f} W")
+                    self.v_watt[1].config(text=f"TDP: {d.get('tdp_limit_w', 0):.0f} W ({d.get('power_method', '-')})")
                     self.v_temp[0].config(text=f"{tc:.1f} °C")
-                    self.v_gov[0].config(text=d.get("governor", "-"))
+                    self.v_temp[1].config(text=f"Sensör: {d.get('thermal_sensor', '-')}")
+                    epp = d.get("epp", "-")
+                    gov_txt = d.get("governor", "-") if epp == "-" else f"{d.get('governor', '-')}\n({epp})"
+                    self.v_gov[0].config(text=gov_txt, font=("DejaVu Sans", 11, "bold"))
                     self.v_gov[1].config(text=f"CPU Yükü: %{d.get('cpu_load_pct', 0):.1f}")
                     self.v_oh[0].config(text=f"%{d.get('daemon_cpu_pct', 0):.2f}")
                     self.v_oh[1].config(text=f"Tepki: {d.get('response_ms', 0):.2f} ms")
@@ -240,7 +247,8 @@ class PowerDashboard:
                 pass
 
         if alive:
-            self.lbl_status.config(text="● AKTİF (Canlı)", fg="#4ade80")
+            tag = "● GERÇEK DONANIM" if not self.is_mock else "● SANAL LAB (AKTİF)"
+            self.lbl_status.config(text=tag, fg="#4ade80")
         else:
             self.lbl_status.config(text="● ÇALIŞMIYOR", fg="#f87171")
 
